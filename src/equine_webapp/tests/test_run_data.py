@@ -83,6 +83,24 @@ def test_training_files_are_joined_with_their_labels(client):
     assert Y.tolist() == [7, 8, 9]
 
 
+def test_labels_that_are_whole_numbers_of_another_type_are_read(client):
+    upload(client, "uploadFile", "train.csv", b"a,labels\n1,7.0\n3,8.0\n")
+    assert combine_data_files(["train.csv"], is_train=True).dataset.tensors[1].tolist() == [7, 8]
+
+
+@pytest.mark.parametrize("filename, content", [
+    ("bad.csv", b"a,labels\n1,\n2,1\n"),
+    ("bad.csv", b"a,labels\n1,inf\n2,1\n"),
+    ("bad.csv", b"a,labels\n1,0.5\n2,1\n"),
+    ("bad.pt", saved(torch.utils.data.TensorDataset(torch.ones(2, 2), torch.tensor([1, float("nan")])))),
+    ("bad.pt", saved(torch.utils.data.TensorDataset(torch.ones(2, 2), torch.ones(2, 2)))),
+])
+def test_unusable_labels_are_explained(client, filename, content):
+    upload(client, "uploadFile", filename, content)
+    with pytest.raises(ValueError, match=f"Data file '{filename}' has labels that are missing or not whole numbers. Give each example"):
+        combine_data_files([filename], is_train=True)
+
+
 def test_a_training_file_without_features_is_refused(client):
     upload(client, "uploadFile", "bad.csv", b"labels\n1\n2\n")
     with pytest.raises(ValueError, match="Data file 'bad.csv' has no features"):

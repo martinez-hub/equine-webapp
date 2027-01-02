@@ -4,6 +4,7 @@
 import os
 import pickle
 import uuid
+from contextlib import contextmanager
 
 import pandas as pd
 import torch
@@ -112,6 +113,10 @@ def combine_data_files(filename_list, is_train=False):
             raise ValueError(f"Data file '{filename}' has no features. Add at least one column of numbers besides the labels.")
         if not tensor_dataset.tensors[0].isfinite().all():
             raise ValueError(f"Data file '{filename}' has missing or infinite values. Fill them in or remove their rows.")
+        if is_train:
+            labels = tensor_dataset.tensors[1]
+            if labels.dim() != 1 or (labels.is_floating_point() and not (labels.isfinite() & (labels == labels.round())).all()):
+                raise ValueError(f"Data file '{filename}' has labels that are missing or not whole numbers. Give each example the whole number of its class.")
         dataset_filenames += [filename]*len(tensor_dataset.tensors[0])
         dataset_list.append(tensor_dataset)
 
@@ -195,10 +200,15 @@ def get_file_path(folder:str, filename:str):
 
 def save_upload(file, folder:str):
     """Save an uploaded file under its name, replacing a file of that name once the upload is complete."""
-    path = get_file_path(folder, file.filename)
-    partial_path = os.path.join(folder, f".{uuid.uuid4().hex}.upload")
-    try:
+    with write_whole_file(get_file_path(folder, file.filename)) as partial_path:
         file.save(partial_path)
+
+@contextmanager
+def write_whole_file(path:str):
+    """Get a path to write a file to. Once it is complete, it moves to its own path, in place of a file that is there."""
+    partial_path = os.path.join(os.path.dirname(path), f".{uuid.uuid4().hex}.partial")
+    try:
+        yield partial_path
         os.replace(partial_path, path)
     finally:
         Path(partial_path).unlink(missing_ok=True)

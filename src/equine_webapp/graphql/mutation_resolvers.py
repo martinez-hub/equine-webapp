@@ -4,7 +4,7 @@ import time
 import torch
 import equine as eq
 
-from equine_webapp.utils import SERVER_CONFIG, combine_data_files, get_file_path, get_model_path, get_run_path, save_upload, use_label_names
+from equine_webapp.utils import SERVER_CONFIG, combine_data_files, get_file_path, get_model_path, get_run_path, save_upload, use_label_names, write_whole_file
 from equine_webapp.model_manager import model_manager
 
 def resolve_upload_model(_, info, model_file):
@@ -97,6 +97,7 @@ def resolve_train_model(_, info, episodes, sample_filenames, embed_model_name, n
     else:
         raise ValueError(f"Given train_model_type '{train_model_type}' is not valid.")
     
-    model.save(save_path)
+    with write_whole_file(save_path) as partial_path:
+        model.save(partial_path)
 
     return {"success": True}
